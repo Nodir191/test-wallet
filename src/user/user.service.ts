@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Transaction } from '../../generated/prisma/client.js';
+import { Prisma, type Transaction } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
@@ -33,9 +33,9 @@ export class UserService {
 }
 
 function calculateFunds(incoming: Transaction[], outgoing: Transaction[]) {
-  const balance =
-    sumAmounts(incoming.filter((t) => t.status === 'COMPLETED')) -
-    sumAmounts(outgoing.filter((t) => t.status === 'COMPLETED'));
+  const balance = sumAmounts(
+    incoming.filter((t) => t.status === 'COMPLETED'),
+  ).minus(sumAmounts(outgoing.filter((t) => t.status === 'COMPLETED')));
 
   const settledIds = new Set(
     outgoing.filter((t) => t.status !== 'HELD').map((t) => t.parentId),
@@ -45,15 +45,14 @@ function calculateFunds(incoming: Transaction[], outgoing: Transaction[]) {
   );
 
   return {
-    balance: roundToCents(balance),
-    available: roundToCents(balance - sumAmounts(activeHolds)),
+    balance: balance.toNumber(),
+    available: balance.minus(sumAmounts(activeHolds)).toNumber(),
   };
 }
 
-function sumAmounts(transactions: Transaction[]): number {
-  return transactions.reduce((sum, t) => sum + t.amount, 0);
-}
-
-function roundToCents(value: number): number {
-  return Math.round(value * 100) / 100;
+function sumAmounts(transactions: Transaction[]): Prisma.Decimal {
+  return transactions.reduce(
+    (sum, t) => sum.plus(t.amount),
+    new Prisma.Decimal(0),
+  );
 }
